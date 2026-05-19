@@ -11,3 +11,8 @@ enum SettingsAction {
 
 void          settingsScreen_draw(TFT_eSPI &tft);
 SettingsAction settingsScreen_handleTap(int tx, int ty);
+
+// Blocking confirmation modal — returns true if user taps Confirm, false for Cancel.
+bool          settingsScreen_confirm(TFT_eSPI &tft,
+                                     const char *title,
+                                     const char *detail);

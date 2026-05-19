@@ -106,6 +106,62 @@ void settingsScreen_draw(TFT_eSPI &t) {
     t.setTextDatum(TL_DATUM);
 }
 
+bool settingsScreen_confirm(TFT_eSPI &t, const char *title, const char *detail) {
+    // ── Dark overlay ──────────────────────────────────────────────────
+    t.fillRect(0, 0, 320, 240, 0x0821);
+
+    // ── Dialog box ────────────────────────────────────────────────────
+    const int DX = 20, DY = 52, DW = 280, DH = 136;
+    t.fillRoundRect(DX, DY, DW, DH, 10, C_BG);
+    t.drawRoundRect(DX, DY, DW, DH, 10, C_BORDER);
+
+    t.setTextDatum(TC_DATUM);
+    t.setTextFont(4);
+    t.setTextColor(C_TEXT_W, C_BG);
+    t.drawString(title, DX + DW / 2, DY + 10);
+
+    t.drawFastHLine(DX + 10, DY + 46, DW - 20, C_BORDER);
+
+    t.setTextFont(1);
+    t.setTextColor(C_TEXT_DIM, C_BG);
+    t.drawString(detail, DX + DW / 2, DY + 58);
+
+    // ── Buttons ───────────────────────────────────────────────────────
+    const int BY = DY + DH - 46;
+    const int BH = 36, BW = 112;
+    const int CANCEL_X  = DX + 14;
+    const int CONFIRM_X = DX + DW - 14 - BW;
+
+    t.fillRoundRect(CANCEL_X,  BY, BW, BH, 7, 0x2945);
+    t.drawRoundRect(CANCEL_X,  BY, BW, BH, 7, C_BORDER);
+    t.setTextFont(2);
+    t.setTextColor(C_TEXT_W, 0x2945);
+    t.drawString("Cancel", CANCEL_X + BW / 2, BY + BH / 2);
+
+    t.fillRoundRect(CONFIRM_X, BY, BW, BH, 7, 0xA000);
+    t.drawRoundRect(CONFIRM_X, BY, BW, BH, 7, C_BORDER);
+    t.setTextColor(C_TEXT_W, 0xA000);
+    t.drawString("Confirm", CONFIRM_X + BW / 2, BY + BH / 2);
+
+    t.setTextDatum(TL_DATUM);
+
+    // ── Wait for tap ──────────────────────────────────────────────────
+    for (;;) {
+        touch_update();
+        int tx, ty;
+        if (touch_tappedAt(tx, ty)) {
+            if (tx >= CANCEL_X  && tx <= CANCEL_X  + BW && ty >= BY && ty <= BY + BH)
+                return false;
+            if (tx >= CONFIRM_X && tx <= CONFIRM_X + BW && ty >= BY && ty <= BY + BH)
+                return true;
+            // Tap outside dialog = cancel
+            if (tx < DX || tx > DX + DW || ty < DY || ty > DY + DH)
+                return false;
+        }
+        delay(10);
+    }
+}
+
 SettingsAction settingsScreen_handleTap(int tx, int ty) {
     if (tx < BTN_X || tx > BTN_X + BTN_W) return SA_NONE;
 

@@ -154,26 +154,40 @@ void loop() {
             SettingsAction act = settingsScreen_handleTap(tx, ty);
 
             if (act == SA_WIFI_TOGGLE) {
-                if (WiFi.status() == WL_CONNECTED) {
-                    WiFi.disconnect(true);
-                    Serial.println("[Settings] WiFi OFF");
-                } else {
-                    WiFi.reconnect();
-                    Serial.println("[Settings] WiFi reconnecting...");
+                bool wifiOn = (WiFi.status() == WL_CONNECTED);
+                bool doAction = true;
+                if (wifiOn) {
+                    // Confirm before disconnecting
+                    doAction = settingsScreen_confirm(tft, "WiFi Off?",
+                                                     "Disconnect from WiFi?");
                 }
-                delay(300);
-                settingsScreen_draw(tft);   // redraw to update toggle state
+                if (doAction) {
+                    if (wifiOn) { WiFi.disconnect(true); Serial.println("[Settings] WiFi OFF"); }
+                    else        { WiFi.reconnect();      Serial.println("[Settings] WiFi reconnecting..."); }
+                    delay(300);
+                }
+                settingsScreen_draw(tft);
 
             } else if (act == SA_RESET_WIFI) {
-                storage_clearWifi();
-                ESP.restart();
+                if (settingsScreen_confirm(tft, "Reset Config?",
+                                           "Erase WiFi + backend data")) {
+                    storage_clearWifi();
+                    ESP.restart();
+                } else {
+                    settingsScreen_draw(tft);
+                }
 
             } else if (act == SA_CALIBRATE) {
                 touch_runCalibration(tft);
-                settingsScreen_draw(tft);   // redraw after returning
+                settingsScreen_draw(tft);
 
             } else if (act == SA_RESTART) {
-                ESP.restart();
+                if (settingsScreen_confirm(tft, "Restart?",
+                                           "ClaudeMeter will reboot")) {
+                    ESP.restart();
+                } else {
+                    settingsScreen_draw(tft);
+                }
             }
         }
 

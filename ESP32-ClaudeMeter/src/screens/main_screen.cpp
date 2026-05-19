@@ -30,11 +30,22 @@ extern TFT_eSPI tft;
 #define BAR_WK_Y    124
 #define SUB_WK_Y    146
 
-static TFT_eSprite *_sp = nullptr;
-static UsageData    _data;
-static unsigned long _lastAnim = 0;
-static uint8_t      _frame    = 0;
-static unsigned long _lastBlink = 0;
+// Per-frame hold times (ms): frame 0 = long main pose, frame 1 = brief action
+static const uint16_t FRAME_HOLD[CLAWD_FRAMES] = {1800, 450};
+
+// "Claude Meter..." label — sits between the weekly block and status bar
+#define BRAND_Y   172            // vertical centre of the 56 px gap (SUB_WK_Y→STAT_Y)
+#define BRAND_CX  (RX + RW / 2) // = 206 — split point between "Claude" and " Meter"
+
+static const char *const BRAND_DOTS[4] = {"", ".", "..", "..."};
+
+static TFT_eSprite  *_sp        = nullptr;
+static UsageData     _data;
+static unsigned long _lastAnim  = 0;
+static uint8_t       _frame     = 0;
+static unsigned long _lastDot   = 0;
+static uint8_t       _dotPhase  = 0;
+static uint8_t       _prevDot   = 255;  // 255 → force first draw
 
 // ── Progress bar ──────────────────────────────────────────────────────
 static void drawBar(int y, float pct, uint16_t fillColor) {
@@ -80,6 +91,21 @@ static void drawResetDay(int days, int hrs, int y) {
 }
 
 // ── Static background ─────────────────────────────────────────────────
+static void drawBrandLabel(uint8_t phase) {
+    tft.fillRect(RX, BRAND_Y - 1, RW, 17, C_BG);
+    tft.setTextFont(2);
+    // "Claude" in brand orange (right-aligned at centre split)
+    tft.setTextDatum(TR_DATUM);
+    tft.setTextColor(C_BODY_IDLE, C_BG);
+    tft.drawString("Claude", BRAND_CX, BRAND_Y);
+    // " Meter" + animated dots (left-aligned at centre split)
+    tft.setTextDatum(TL_DATUM);
+    tft.setTextColor(C_TEXT_DIM, C_BG);
+    char buf[12];
+    snprintf(buf, sizeof(buf), " Meter%s", BRAND_DOTS[phase]);
+    tft.drawString(buf, BRAND_CX, BRAND_Y);
+}
+
 static void drawStatic() {
     tft.fillScreen(C_BG);
     tft.drawFastVLine(DIVX, 0, STAT_Y, C_BORDER);
@@ -90,6 +116,8 @@ static void drawStatic() {
     tft.setTextDatum(TL_DATUM);
     tft.drawString("5h Usage", RX, LABEL_5H_Y);
     tft.drawString("Weekly",   RX, LABEL_WK_Y);
+
+    drawBrandLabel(0);  // initial state: no dots
 }
 
 // ── Status bar ────────────────────────────────────────────────────────
@@ -126,7 +154,11 @@ void mainScreen_init(TFT_eSPI &t) {
     ledcSetup(BL_LEDC_CHANNEL, BL_LEDC_FREQ, BL_LEDC_BITS);
     ledcAttachPin(TFT_BL, BL_LEDC_CHANNEL);
     ledcWrite(BL_LEDC_CHANNEL, 255);
-    _lastBlink = millis();
+    unsigned long now = millis();
+    _lastAnim = now;
+    _lastDot  = now;
+    _dotPhase = 0;
+    _prevDot  = 255;  // force first tick to draw the label
 }
 
 void mainScreen_update(TFT_eSPI &t, const UsageData &d) {
@@ -159,24 +191,29 @@ void mainScreen_update(TFT_eSPI &t, const UsageData &d) {
 void mainScreen_tick(TFT_eSPI &t) {
     unsigned long now = millis();
 
-    // Backlight gentle pulse
-    uint8_t bl = (uint8_t)(215.0f + 40.0f * sinf(now / 2000.0f));
+    // Backlight gentle pulse (slow, subtle)
+    uint8_t bl = (uint8_t)(210.0f + 45.0f * sinf(now / 3000.0f));
     ledcWrite(BL_LEDC_CHANNEL, bl);
 
-    // Animate sprite at ~8 fps (slow 8-bit feel)
-    if (now - _lastAnim >= 125) {
+    // Per-frame timing: frame 0 held 1800 ms, frame 1 held 450 ms
+    if (now - _lastAnim >= FRAME_HOLD[_frame]) {
         _lastAnim = now;
         _frame = (_frame + 1) % CLAWD_FRAMES;
     }
 
-    // Blink toggle every 4 s → use frame 1 (blink frame) briefly
-    bool doBlink = (now - _lastBlink > 4500 && (now - _lastBlink) < 4650);
-    if (now - _lastBlink > 4650) _lastBlink = now;
-
-    uint8_t mood  = utilizationToMood(_data.util5h);
-    uint8_t frame = doBlink ? 1 : _frame;
-
-    int floatY = (int)(3.0f * sinf(now / 1200.0f));
-    drawClawdFrame(_sp, mood, frame, floatY, C_BG);
+    // Sprite animation
+    uint8_t mood   = utilizationToMood(_data.util5h);
+    int     floatY = (int)(2.0f * sinf(now / 2500.0f));  // ±2 px, ~15.7 s period
+    drawClawdFrame(_sp, mood, _frame, floatY, C_BG);
     _sp->pushSprite(SPR_X, SPR_Y);
+
+    // "Claude Meter..." — advance dot every 500 ms, redraw only on change
+    if (now - _lastDot >= 500) {
+        _lastDot  = now;
+        _dotPhase = (_dotPhase + 1) % 4;
+    }
+    if (_dotPhase != _prevDot) {
+        _prevDot = _dotPhase;
+        drawBrandLabel(_dotPhase);
+    }
 }
