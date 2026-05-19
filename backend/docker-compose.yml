@@ -1,0 +1,12 @@
+services:
+  claudemeter:
+    build: .
+    ports:
+      - "8080:8080"
+    env_file: .env
+    volumes:
+      # Mount ~/.claude read-only so the container always sees the latest token.
+      # If Claude Code is installed on Windows (not WSL), use the second line instead.
+      - ~/.claude:/root/.claude:ro
+      # - /mnt/c/Users/Nattavee/.claude:/root/.claude:ro
+    restart: unless-stopped
